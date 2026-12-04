@@ -24,43 +24,50 @@ describe("visitor id", () => {
   });
 
   it("creates a UUID and stores it in _plt_id for a year on the registrable domain", async () => {
-    const { getPalitraId, VISITOR_COOKIE } = await load();
-    const id = getPalitraId();
+    const { getPalitraId, VISITOR_COOKIE_PREFIX } = await load();
+    const id = getPalitraId("s1");
     expect(id).toMatch(UUID_V4);
-    expect(VISITOR_COOKIE).toBe("_plt_id");
-    expect(document.cookie).toContain(`_plt_id=${id}`);
-    const written = jar.writes.find((w) => w.startsWith("_plt_id=")) ?? "";
+    expect(VISITOR_COOKIE_PREFIX).toBe("_plt_id_");
+    expect(document.cookie).toContain(`_plt_id_s1=${id}`);
+    const written = jar.writes.find((w) => w.startsWith("_plt_id_s1=")) ?? "";
     expect(written).toMatch(/Max-Age=31536000/);
     expect(written).toMatch(/Domain=example\.com/);
   });
 
   it("keeps the stored id and renews the cookie on every call", async () => {
     const { getPalitraId } = await load();
-    const first = getPalitraId();
-    const writesBefore = jar.writes.filter((w) => w.startsWith("_plt_id=")).length;
-    expect(getPalitraId()).toBe(first);
-    expect(jar.writes.filter((w) => w.startsWith("_plt_id=")).length).toBe(writesBefore + 1);
+    const first = getPalitraId("s1");
+    const writesBefore = jar.writes.filter((w) => w.startsWith("_plt_id_s1=")).length;
+    expect(getPalitraId("s1")).toBe(first);
+    expect(jar.writes.filter((w) => w.startsWith("_plt_id_s1=")).length).toBe(writesBefore + 1);
   });
 
   it("reads an id another page of the site already set", async () => {
-    document.cookie = "_plt_id=existing-id-1";
+    document.cookie = "_plt_id_s1=existing-id-1";
     const { getPalitraId } = await load();
-    expect(getPalitraId()).toBe("existing-id-1");
+    expect(getPalitraId("s1")).toBe("existing-id-1");
   });
 
   it.each(["a%20b", "", "x".repeat(129)])("replaces a malformed stored id %j", async (bad) => {
-    document.cookie = `_plt_id=${bad}`;
+    document.cookie = `_plt_id_s1=${bad}`;
     const { getPalitraId } = await load();
-    expect(getPalitraId()).toMatch(UUID_V4);
+    expect(getPalitraId("s1")).toMatch(UUID_V4);
   });
 
   it("keeps one in-memory id for the page when cookies are refused", async () => {
     jar.restore();
     jar = installCookieJar({ refuseAll: true });
     const { getPalitraId } = await load();
-    const first = getPalitraId();
+    const first = getPalitraId("s1");
     expect(first).toMatch(UUID_V4);
-    expect(getPalitraId()).toBe(first);
+    expect(getPalitraId("s1")).toBe(first);
+  });
+
+  it("keeps a separate id per scope", async () => {
+    const { getPalitraId } = await load();
+    expect(getPalitraId("s1")).not.toBe(getPalitraId("s2"));
+    expect(document.cookie).toMatch(/_plt_id_s1=/);
+    expect(document.cookie).toMatch(/_plt_id_s2=/);
   });
 
   it("builds a v4 UUID from getRandomValues when randomUUID is missing", async () => {

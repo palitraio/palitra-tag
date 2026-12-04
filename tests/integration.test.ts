@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { createDispatcher } from "../src/core.ts";
 
+function clearSessionCookies(): void {
+  for (const pair of document.cookie.split(";")) {
+    const name = pair.split("=")[0]?.trim() ?? "";
+    if (name.startsWith("_plt_ses_")) document.cookie = `${name}=; Max-Age=0; Path=/`;
+  }
+}
+
 type WindowBag = Record<string, unknown>;
 type Palitra = ((...args: unknown[]) => void) & { q?: unknown[][] };
 
@@ -8,7 +15,7 @@ describe("integration: snippet -> bundle drain", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    document.cookie = "_plt_ses=; Max-Age=0; Path=/";
+    clearSessionCookies();
     localStorage.clear();
     history.replaceState(null, "", "/?utm_source=google&utm_campaign=spring");
     fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: { identity_config: [] } }), { status: 200 })));

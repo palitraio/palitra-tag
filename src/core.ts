@@ -2,6 +2,7 @@ import { parseCommand } from "./command.ts";
 import { fetchConfig } from "./config.ts";
 import { splitEventPayload } from "./event-payload.ts";
 import { addLink, collectLinkedIds, getUserId, setUserId } from "./identity.ts";
+import { cookieScope } from "./cookies.ts";
 import { createLogger } from "./logger.ts";
 import type { Logger } from "./logger.ts";
 import { installPageViewHooks } from "./pageview.ts";
@@ -22,6 +23,7 @@ import { getPalitraId } from "./visitor.ts";
 
 interface State {
   options: ResolvedOptions;
+  scope: string;
   logger: Logger;
   transport: Transport;
   config: PixelConfig;
@@ -64,7 +66,8 @@ export function createDispatcher(): (args: unknown[]) => void {
     initializing = true;
     const options: ResolvedOptions = resolveOptions(opts);
     const logger = createLogger(options.debug);
-    ensureSession(document.referrer);
+    const scope = cookieScope(token);
+    ensureSession(document.referrer, scope);
     const result = await fetchConfig(options.endpoint, token, logger);
     if (result.kind === "stopped") {
       buffered = [];
@@ -72,7 +75,7 @@ export function createDispatcher(): (args: unknown[]) => void {
       return;
     }
     const transport = new Transport({ endpoint: options.endpoint, token, logger });
-    state = { options, logger, transport, config: result.config };
+    state = { options, scope, logger, transport, config: result.config };
 
     if (options.autoPageView) {
       installPageViewHooks(() => {
@@ -120,9 +123,9 @@ export function createDispatcher(): (args: unknown[]) => void {
     props: Record<string, unknown> | undefined,
     current: State,
   ): Promise<void> {
-    ensureSession(document.referrer);
+    ensureSession(document.referrer, current.scope);
     const linked = collectLinkedIds(current.config);
-    const sessionId = getSessionId();
+    const sessionId = getSessionId(current.scope);
     const userId = getUserId();
     const referrer = document.referrer || undefined;
     const { fields, items, properties } = splitEventPayload(props);
@@ -132,11 +135,11 @@ export function createDispatcher(): (args: unknown[]) => void {
     const event: PixelEvent = {
       event: name,
       url: withoutPalitraParam(location.href),
-      palitra_id: getPalitraId(),
+      palitra_id: getPalitraId(current.scope),
       ...(sessionId !== undefined ? { session_id: sessionId } : {}),
       ...(userId ? { user_id: userId } : {}),
       ...(referrer !== undefined ? { referrer } : {}),
-      ...getSourceFields(),
+      ...getSourceFields(current.scope),
       ...(linked.length > 0 ? { linked_ids: linked } : {}),
       ...fields,
       ...(items !== undefined ? { items } : {}),

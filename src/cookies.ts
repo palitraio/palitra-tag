@@ -3,6 +3,20 @@ const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 let cachedDomain: string | null | undefined;
 
+/**
+ * A short, stable suffix for the Tag's cookie names, from the project token: projects that share
+ * a registrable domain (sites on subdomains of one hosting domain) keep separate cookies, while
+ * pages of one project on several subdomains share them.
+ */
+export function cookieScope(token: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < token.length; i++) {
+    hash ^= token.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
 export function readCookie(name: string): string | null {
   let cookieString: string;
   try {

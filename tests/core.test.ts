@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { createDispatcher } from "../src/core.ts";
 
+function clearSessionCookies(): void {
+  for (const pair of document.cookie.split(";")) {
+    const name = pair.split("=")[0]?.trim() ?? "";
+    if (name.startsWith("_plt_ses_")) document.cookie = `${name}=; Max-Age=0; Path=/`;
+  }
+}
+
 const TOKEN = "ptok_test";
 
 describe("createDispatcher", () => {
@@ -8,7 +15,7 @@ describe("createDispatcher", () => {
   let dispatch: (args: unknown[]) => void;
 
   beforeEach(() => {
-    document.cookie = "_plt_ses=; Max-Age=0; Path=/";
+    clearSessionCookies();
     localStorage.clear();
     history.replaceState(null, "", "/start");
     fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 202 })));
@@ -72,7 +79,7 @@ describe("createDispatcher", () => {
       .map((c) => JSON.parse(String(c[1]?.body ?? "null")));
     const pageView = bodies.find((b) => b?.event === "page_view");
     const signUp = bodies.find((b) => b?.event === "sign_up");
-    const visitor = document.cookie.match(/(?:^|; )_plt_id=([^;]*)/)?.[1];
+    const visitor = document.cookie.match(/(?:^|; )_plt_id_[0-9a-f]{8}=([^;]*)/)?.[1];
     expect(visitor).toBeTruthy();
     expect(pageView.palitra_id).toBe(visitor);
     expect(signUp.palitra_id).toBe(visitor);
@@ -227,7 +234,7 @@ describe("createDispatcher", () => {
       await vi.advanceTimersByTimeAsync(0);
       // page_view hooks left installed by earlier tests react to the URL change
       // above; start this landing from a clean session and a clean fetch log.
-      document.cookie = "_plt_ses=; Max-Age=0; Path=/";
+      clearSessionCookies();
       fetchMock.mockClear();
       fetchMock.mockImplementation((url: string) =>
         Promise.resolve(

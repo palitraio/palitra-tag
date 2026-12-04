@@ -1,11 +1,11 @@
 import { readCookie, writeCookie } from "./cookies.ts";
 
-export const VISITOR_COOKIE = "_plt_id";
+export const VISITOR_COOKIE_PREFIX = "_plt_id_";
 
 const VISITOR_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 const VISITOR_ID_PATTERN = /^[A-Za-z0-9-]{1,128}$/;
 
-let memoryId: string | null = null;
+const memoryIds = new Map<string, string>();
 
 /** A random UUID v4. */
 export function randomId(): string {
@@ -19,14 +19,15 @@ export function randomId(): string {
 }
 
 /**
- * The visitor's id, kept in the first-party `_plt_id` cookie for a year and renewed on every
- * call. When cookies are refused, the id lives in memory for the page's life.
+ * The visitor's id, kept in the first-party `_plt_id_<scope>` cookie for a year and renewed on
+ * every call. When cookies are refused, the id lives in memory for the page's life.
  */
-export function getPalitraId(): string {
-  const stored = readCookie(VISITOR_COOKIE);
+export function getPalitraId(scope: string): string {
+  const name = VISITOR_COOKIE_PREFIX + scope;
+  const stored = readCookie(name);
   const valid = stored !== null && VISITOR_ID_PATTERN.test(stored);
-  const id = valid ? stored : (memoryId ?? randomId());
-  memoryId = id;
-  writeCookie(VISITOR_COOKIE, id, VISITOR_MAX_AGE_SECONDS);
+  const id = valid ? stored : (memoryIds.get(scope) ?? randomId());
+  memoryIds.set(scope, id);
+  writeCookie(name, id, VISITOR_MAX_AGE_SECONDS);
   return id;
 }

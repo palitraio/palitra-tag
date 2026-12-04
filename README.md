@@ -62,14 +62,17 @@ palitra('event', 'purchase', {
 
 The tag writes two first-party cookies on the site's registrable domain (`example.com` for
 `www.example.com`, found by trying the shortest domain the browser accepts), so subdomains of
-one site share them. Both are `Path=/`, `SameSite=Lax`, and `Secure` on https.
+one site share them. Both are `Path=/`, `SameSite=Lax`, and `Secure` on https. Their names end
+in `<scope>`, eight hex characters derived from the public token, so projects whose sites share
+a registrable domain keep separate cookies.
 
 | Cookie | Holds | Lifetime |
 | --- | --- | --- |
-| `_plt_id` | random visitor id, sent as `palitra_id` | 1 year, renewed on every event |
-| `_plt_ses` | session id (sent as `session_id`) and the session's traffic source | 30 minutes, renewed on every event |
+| `_plt_id_<scope>` | random visitor id, sent as `palitra_id` | 1 year, renewed on every event |
+| `_plt_ses_<scope>` | session id (sent as `session_id`) and the session's traffic source | 30 minutes, renewed on every event |
 
-Safari keeps cookies written by a script for at most 7 days. When cookies are blocked, both
+Safari keeps cookies written by a script for at most 7 days, and for 24 hours when the visitor
+arrived from a link with tracking parameters (an ad click). When cookies are blocked, both
 values live in memory for the page's life. `identify` keeps the user id in `localStorage`
 (`_plt_uid`); `link` keeps its ids there too (`_plt_links`).
 

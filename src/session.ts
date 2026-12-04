@@ -5,7 +5,7 @@ import { randomId } from "./visitor.ts";
 import type { ResolvedSource, SourceFields } from "./types.ts";
 import { RESOLVED_SOURCE_KINDS, toSourceFields } from "./types.ts";
 
-export const SESSION_COOKIE = "_plt_ses";
+export const SESSION_COOKIE_PREFIX = "_plt_ses_";
 
 const SESSION_MAX_AGE_SECONDS = 30 * 60;
 const MAX_COOKIE_VALUE_LENGTH = 3000;
@@ -24,13 +24,13 @@ let arrivalChecked = false;
 
 /**
  * Start or continue the visit. A session is shared by every subdomain of the site through the
- * first-party `_plt_ses` cookie and ends after 30 minutes without events. A page load from a
- * different campaign (Linker or UTM) starts a new one even inside that window; the session's
+ * first-party `_plt_ses_<scope>` cookie and ends after 30 minutes without events. A page load
+ * from a different campaign (Linker or UTM) starts a new one even inside that window; the session's
  * traffic source is fixed when it starts. The campaign is checked once per page load, so later
  * events of the page — after `palitra=` is stripped, or in an SPA — keep the session.
  */
-export function ensureSession(referrer: string): void {
-  const current = memoryOnly ? memory : readRecord();
+export function ensureSession(referrer: string, scope: string): void {
+  const current = memoryOnly ? memory : readRecord(scope);
   const checkArrival = !arrivalChecked;
   arrivalChecked = true;
   const arrival = resolveSource(location.href, referrer);
@@ -42,21 +42,21 @@ export function ensureSession(referrer: string): void {
     schedulePalitraStrip();
   }
   memory = record;
-  writeRecord(record);
+  writeRecord(record, scope);
 }
 
-export function getSourceFields(): SourceFields {
-  const record = currentRecord();
+export function getSourceFields(scope: string): SourceFields {
+  const record = currentRecord(scope);
   return record === null ? {} : toSourceFields(record.src);
 }
 
-export function getSessionId(): string | undefined {
-  return currentRecord()?.id;
+export function getSessionId(scope: string): string | undefined {
+  return currentRecord(scope)?.id;
 }
 
-function currentRecord(): SessionRecord | null {
+function currentRecord(scope: string): SessionRecord | null {
   if (memoryOnly) return memory;
-  return readRecord() ?? memory;
+  return readRecord(scope) ?? memory;
 }
 
 function isCampaign(src: ResolvedSource): boolean {
@@ -77,8 +77,8 @@ function isNewCampaign(arrival: ResolvedSource, current: SessionRecord): boolean
   return isCampaign(arrival) && !current.entry.includes(campaignKey(arrival));
 }
 
-function readRecord(): SessionRecord | null {
-  const raw = readCookie(SESSION_COOKIE);
+function readRecord(scope: string): SessionRecord | null {
+  const raw = readCookie(SESSION_COOKIE_PREFIX + scope);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(decodeURIComponent(raw)) as unknown;
@@ -106,12 +106,13 @@ function isResolvedSource(value: unknown): value is ResolvedSource {
   return typeof kind === "string" && RESOLVED_SOURCE_KINDS.has(kind as ResolvedSource["kind"]);
 }
 
-function writeRecord(record: SessionRecord): void {
+function writeRecord(record: SessionRecord, scope: string): void {
+  const name = SESSION_COOKIE_PREFIX + scope;
   const value = encodeURIComponent(JSON.stringify(record));
   if (value.length > MAX_COOKIE_VALUE_LENGTH) {
-    writeCookie(SESSION_COOKIE, "", 0);
+    writeCookie(name, "", 0);
     memoryOnly = true;
     return;
   }
-  memoryOnly = !writeCookie(SESSION_COOKIE, value, SESSION_MAX_AGE_SECONDS);
+  memoryOnly = !writeCookie(name, value, SESSION_MAX_AGE_SECONDS);
 }

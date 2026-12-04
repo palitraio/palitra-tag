@@ -95,6 +95,13 @@ describe("cookies", () => {
     }
   });
 
+  it("cookieScope is a stable 8-hex suffix that differs between tokens", async () => {
+    const { cookieScope } = await load();
+    expect(cookieScope("ptok_a")).toMatch(/^[0-9a-f]{8}$/);
+    expect(cookieScope("ptok_a")).toBe(cookieScope("ptok_a"));
+    expect(cookieScope("ptok_a")).not.toBe(cookieScope("ptok_b"));
+  });
+
   it("readCookie returns the value of the named cookie only", async () => {
     jar = installCookieJar();
     document.cookie = "_ga=GA1.2.3";
