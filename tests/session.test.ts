@@ -64,14 +64,45 @@ describe("session", () => {
     expect(session.getSessionId()).toBe(id);
   });
 
-  it("starts a new session on an arrival with a different campaign", () => {
+  it("starts a new session on a page load from a different campaign", async () => {
+    history.replaceState(null, "", "/?utm_source=google");
+    session.ensureSession("");
+    const id = session.getSessionId();
+    history.replaceState(null, "", "/?utm_source=facebook");
+    const next = await load();
+    next.ensureSession("");
+    expect(next.getSessionId()).not.toBe(id);
+    expect(next.getSourceFields()).toEqual({ source: "facebook" });
+  });
+
+  it("checks for a new campaign once per page load", () => {
     history.replaceState(null, "", "/?utm_source=google");
     session.ensureSession("");
     const id = session.getSessionId();
     history.replaceState(null, "", "/?utm_source=facebook");
     session.ensureSession("");
-    expect(session.getSessionId()).not.toBe(id);
-    expect(session.getSourceFields()).toEqual({ source: "facebook" });
+    expect(session.getSessionId()).toBe(id);
+    expect(session.getSourceFields()).toEqual({ source: "google" });
+  });
+
+  it("keeps a Linker session after palitra= is stripped, on later events and on reload", async () => {
+    vi.useFakeTimers();
+    const linker = "v1||yd||cpc||c-1||g-1||a-1";
+    history.replaceState(
+      null,
+      "",
+      `/?palitra=${encodeURIComponent(linker)}&utm_source=yandex&utm_medium=cpc`,
+    );
+    session.ensureSession("");
+    const id = session.getSessionId();
+    vi.advanceTimersByTime(PALITRA_STRIP_DELAY_MS);
+    expect(location.search).toBe("?utm_source=yandex&utm_medium=cpc");
+    session.ensureSession("");
+    expect(session.getSessionId()).toBe(id);
+    const reloaded = await load();
+    reloaded.ensureSession("");
+    expect(reloaded.getSessionId()).toBe(id);
+    expect(reloaded.getSourceFields()).toMatchObject({ source: "yd", campaign_id: "c-1" });
   });
 
   it("keeps the session's source on a plain referral inside the window", () => {

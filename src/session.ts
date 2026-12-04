@@ -1,6 +1,6 @@
 import { readCookie, writeCookie } from "./cookies.ts";
 import { resolveSource } from "./source.ts";
-import { schedulePalitraStrip } from "./url.ts";
+import { schedulePalitraStrip, withoutPalitraParam } from "./url.ts";
 import { randomId } from "./visitor.ts";
 import type { ResolvedSource, SourceFields } from "./types.ts";
 import { RESOLVED_SOURCE_KINDS, toSourceFields } from "./types.ts";
@@ -13,25 +13,32 @@ const MAX_COOKIE_VALUE_LENGTH = 3000;
 interface SessionRecord {
   id: string;
   src: ResolvedSource;
+  // Campaigns the session's landing resolves to, with and without `palitra=`: the Tag strips
+  // that parameter after load, and a reload of the stripped URL is the same arrival.
+  entry: string[];
 }
 
 let memory: SessionRecord | null = null;
 let memoryOnly = false;
+let arrivalChecked = false;
 
 /**
  * Start or continue the visit. A session is shared by every subdomain of the site through the
- * first-party `_plt_ses` cookie and ends after 30 minutes without events. An arrival from a
+ * first-party `_plt_ses` cookie and ends after 30 minutes without events. A page load from a
  * different campaign (Linker or UTM) starts a new one even inside that window; the session's
- * traffic source is fixed when it starts.
+ * traffic source is fixed when it starts. The campaign is checked once per page load, so later
+ * events of the page — after `palitra=` is stripped, or in an SPA — keep the session.
  */
 export function ensureSession(referrer: string): void {
   const current = memoryOnly ? memory : readRecord();
+  const checkArrival = !arrivalChecked;
+  arrivalChecked = true;
   const arrival = resolveSource(location.href, referrer);
   let record: SessionRecord;
-  if (current !== null && !isNewCampaign(arrival, current.src)) {
+  if (current !== null && !(checkArrival && isNewCampaign(arrival, current))) {
     record = current;
   } else {
-    record = { id: randomId(), src: arrival };
+    record = { id: randomId(), src: arrival, entry: entryKeys(arrival, referrer) };
     schedulePalitraStrip();
   }
   memory = record;
@@ -52,9 +59,22 @@ function currentRecord(): SessionRecord | null {
   return readRecord() ?? memory;
 }
 
-function isNewCampaign(arrival: ResolvedSource, src: ResolvedSource): boolean {
-  if (arrival.kind !== "linker" && arrival.kind !== "utm") return false;
-  return JSON.stringify(toSourceFields(arrival)) !== JSON.stringify(toSourceFields(src));
+function isCampaign(src: ResolvedSource): boolean {
+  return src.kind === "linker" || src.kind === "utm";
+}
+
+function campaignKey(src: ResolvedSource): string {
+  return JSON.stringify(toSourceFields(src));
+}
+
+function entryKeys(arrival: ResolvedSource, referrer: string): string[] {
+  const stripped = resolveSource(withoutPalitraParam(location.href), referrer);
+  const keys = [arrival, stripped].filter(isCampaign).map(campaignKey);
+  return [...new Set(keys)];
+}
+
+function isNewCampaign(arrival: ResolvedSource, current: SessionRecord): boolean {
+  return isCampaign(arrival) && !current.entry.includes(campaignKey(arrival));
 }
 
 function readRecord(): SessionRecord | null {
@@ -70,8 +90,14 @@ function readRecord(): SessionRecord | null {
 
 function isSessionRecord(value: unknown): value is SessionRecord {
   if (!value || typeof value !== "object") return false;
-  const { id, src } = value as { id?: unknown; src?: unknown };
-  return typeof id === "string" && id.length > 0 && isResolvedSource(src);
+  const { id, src, entry } = value as { id?: unknown; src?: unknown; entry?: unknown };
+  return (
+    typeof id === "string" &&
+    id.length > 0 &&
+    isResolvedSource(src) &&
+    Array.isArray(entry) &&
+    entry.every((key) => typeof key === "string")
+  );
 }
 
 function isResolvedSource(value: unknown): value is ResolvedSource {
