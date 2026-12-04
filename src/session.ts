@@ -1,57 +1,77 @@
+import { readCookie, writeCookie } from "./cookies.ts";
 import { resolveSource } from "./source.ts";
 import { schedulePalitraStrip } from "./url.ts";
+import { randomId } from "./visitor.ts";
 import type { ResolvedSource, SourceFields } from "./types.ts";
 import { RESOLVED_SOURCE_KINDS, toSourceFields } from "./types.ts";
 
-export const SESSION_KEY = "_plt_sess";
+export const SESSION_COOKIE = "_plt_ses";
 
-let cached: ResolvedSource | null = null;
+const SESSION_MAX_AGE_SECONDS = 30 * 60;
+const MAX_COOKIE_VALUE_LENGTH = 3000;
+
+interface SessionRecord {
+  id: string;
+  src: ResolvedSource;
+}
+
+let memory: SessionRecord | null = null;
 let memoryOnly = false;
 
+/**
+ * Start or continue the visit. A session is shared by every subdomain of the site through the
+ * first-party `_plt_ses` cookie and ends after 30 minutes without events. An arrival from a
+ * different campaign (Linker or UTM) starts a new one even inside that window; the session's
+ * traffic source is fixed when it starts.
+ */
 export function ensureSession(referrer: string): void {
-  const stored = readStorage();
-  if (stored !== null) {
-    cached = stored;
-    return;
+  const current = memoryOnly ? memory : readRecord();
+  const arrival = resolveSource(location.href, referrer);
+  let record: SessionRecord;
+  if (current !== null && !isNewCampaign(arrival, current.src)) {
+    record = current;
+  } else {
+    record = { id: randomId(), src: arrival };
+    schedulePalitraStrip();
   }
-  if (memoryOnly && cached !== null) return;
-  const src = resolveSource(location.href, referrer);
-  cached = src;
-  writeStorage(src);
-  schedulePalitraStrip();
+  memory = record;
+  writeRecord(record);
 }
 
 export function getSourceFields(): SourceFields {
-  const stored = readStorage();
-  if (stored !== null) {
-    cached = stored;
-    return toSourceFields(cached);
-  }
-  if (memoryOnly && cached !== null) return toSourceFields(cached);
-  cached = null;
-  return {};
+  const record = currentRecord();
+  return record === null ? {} : toSourceFields(record.src);
 }
 
-function readStorage(): ResolvedSource | null {
-  let raw: string | null;
+export function getSessionId(): string | undefined {
+  return currentRecord()?.id;
+}
+
+function currentRecord(): SessionRecord | null {
+  if (memoryOnly) return memory;
+  return readRecord() ?? memory;
+}
+
+function isNewCampaign(arrival: ResolvedSource, src: ResolvedSource): boolean {
+  if (arrival.kind !== "linker" && arrival.kind !== "utm") return false;
+  return JSON.stringify(toSourceFields(arrival)) !== JSON.stringify(toSourceFields(src));
+}
+
+function readRecord(): SessionRecord | null {
+  const raw = readCookie(SESSION_COOKIE);
+  if (!raw) return null;
   try {
-    raw = sessionStorage.getItem(SESSION_KEY);
+    const parsed = JSON.parse(decodeURIComponent(raw)) as unknown;
+    return isSessionRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
-  if (raw === null) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (isResolvedSource(parsed)) return parsed;
-  } catch {
-    // fall through to cleanup
-  }
-  try {
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    /* unreadable storage; in-memory cache takes over */
-  }
-  return null;
+}
+
+function isSessionRecord(value: unknown): value is SessionRecord {
+  if (!value || typeof value !== "object") return false;
+  const { id, src } = value as { id?: unknown; src?: unknown };
+  return typeof id === "string" && id.length > 0 && isResolvedSource(src);
 }
 
 function isResolvedSource(value: unknown): value is ResolvedSource {
@@ -60,11 +80,12 @@ function isResolvedSource(value: unknown): value is ResolvedSource {
   return typeof kind === "string" && RESOLVED_SOURCE_KINDS.has(kind as ResolvedSource["kind"]);
 }
 
-function writeStorage(src: ResolvedSource): void {
-  try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(src));
-    memoryOnly = false;
-  } catch {
+function writeRecord(record: SessionRecord): void {
+  const value = encodeURIComponent(JSON.stringify(record));
+  if (value.length > MAX_COOKIE_VALUE_LENGTH) {
+    writeCookie(SESSION_COOKIE, "", 0);
     memoryOnly = true;
+    return;
   }
+  memoryOnly = !writeCookie(SESSION_COOKIE, value, SESSION_MAX_AGE_SECONDS);
 }

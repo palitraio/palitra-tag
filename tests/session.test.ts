@@ -1,79 +1,155 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { ensureSession, getSourceFields, SESSION_KEY } from "../src/session.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installCookieJar, setPageUrl } from "./helpers/cookie-jar.ts";
+import type { CookieJar } from "./helpers/cookie-jar.ts";
 import { PALITRA_STRIP_DELAY_MS } from "../src/url.ts";
 
-describe("ensureSession", () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    history.replaceState(null, "", "/");
+type SessionModule = typeof import("../src/session.ts");
+
+async function load(): Promise<SessionModule> {
+  vi.resetModules();
+  return import("../src/session.ts");
+}
+
+function storedRecord(): { id: string; src: unknown } | null {
+  const match = document.cookie.match(/(?:^|; )_plt_ses=([^;]*)/);
+  return match?.[1] ? JSON.parse(decodeURIComponent(match[1])) : null;
+}
+
+describe("session", () => {
+  let jar: CookieJar;
+  let session: SessionModule;
+
+  beforeEach(async () => {
+    setPageUrl("https://www.example.com/");
+    jar = installCookieJar();
+    session = await load();
   });
 
-  it("creates a new session on first call and stores source fields", () => {
+  afterEach(() => {
+    jar.restore();
+    vi.useRealTimers();
+    setPageUrl("http://localhost:3000/");
+  });
+
+  it("starts a session with an id and the resolved source in _plt_ses for 30 minutes", () => {
     history.replaceState(null, "", "/?utm_source=google&utm_campaign=spring");
-    ensureSession("https://other.test/");
-    const stored = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null");
-    expect(stored).toEqual({
+    session.ensureSession("https://other.test/");
+    const record = storedRecord();
+    expect(record?.src).toEqual({
       kind: "utm",
       fields: { source: "google", campaign_id: "spring" },
     });
+    expect(record?.id).toBe(session.getSessionId());
+    const written = jar.writes.find((w) => w.startsWith("_plt_ses=")) ?? "";
+    expect(written).toMatch(/Max-Age=1800/);
+    expect(written).toMatch(/Domain=example\.com/);
+    expect(session.SESSION_COOKIE).toBe("_plt_ses");
   });
 
-  it("does not recompute source on subsequent calls", () => {
+  it("keeps the session and renews the cookie on later calls", () => {
+    session.ensureSession("");
+    const id = session.getSessionId();
+    const writes = jar.writes.filter((w) => w.startsWith("_plt_ses=")).length;
+    session.ensureSession("");
+    expect(session.getSessionId()).toBe(id);
+    expect(jar.writes.filter((w) => w.startsWith("_plt_ses=")).length).toBe(writes + 1);
+  });
+
+  it("keeps the session while the page URL still carries the same UTM", () => {
     history.replaceState(null, "", "/?utm_source=google");
-    ensureSession("");
-    history.replaceState(null, "", "/?utm_source=facebook");
-    ensureSession("");
-    expect(getSourceFields()).toEqual({ source: "google" });
+    session.ensureSession("");
+    const id = session.getSessionId();
+    session.ensureSession("");
+    session.ensureSession("");
+    expect(session.getSessionId()).toBe(id);
   });
 
-  it("captures palitra= at once and strips it from the URL only after the delay", () => {
+  it("starts a new session on an arrival with a different campaign", () => {
+    history.replaceState(null, "", "/?utm_source=google");
+    session.ensureSession("");
+    const id = session.getSessionId();
+    history.replaceState(null, "", "/?utm_source=facebook");
+    session.ensureSession("");
+    expect(session.getSessionId()).not.toBe(id);
+    expect(session.getSourceFields()).toEqual({ source: "facebook" });
+  });
+
+  it("keeps the session's source on a plain referral inside the window", () => {
+    history.replaceState(null, "", "/?utm_source=google");
+    session.ensureSession("");
+    const id = session.getSessionId();
+    history.replaceState(null, "", "/next");
+    session.ensureSession("https://news.example.org/");
+    expect(session.getSessionId()).toBe(id);
+    expect(session.getSourceFields()).toEqual({ source: "google" });
+  });
+
+  it("reads the session another page of the site started", async () => {
+    history.replaceState(null, "", "/?utm_source=google&utm_campaign=spring");
+    session.ensureSession("");
+    const id = session.getSessionId();
+    setPageUrl("https://app.example.com/register");
+    const fresh = await load();
+    fresh.ensureSession("https://www.example.com/");
+    expect(fresh.getSessionId()).toBe(id);
+    expect(fresh.getSourceFields()).toEqual({ source: "google", campaign_id: "spring" });
+  });
+
+  it.each([
+    ["not JSON", "garbage"],
+    ["unknown kind", encodeURIComponent(JSON.stringify({ id: "s-1", src: { kind: "x" } }))],
+    ["missing id", encodeURIComponent(JSON.stringify({ src: { kind: "direct" } }))],
+  ])("replaces a malformed cookie (%s)", (_label, value) => {
+    document.cookie = `_plt_ses=${value}`;
+    history.replaceState(null, "", "/?utm_source=fresh");
+    session.ensureSession("");
+    expect(session.getSourceFields()).toEqual({ source: "fresh" });
+    expect(session.getSessionId()).not.toBe("s-1");
+  });
+
+  it("returns no source and no id before a session starts", () => {
+    expect(session.getSourceFields()).toEqual({});
+    expect(session.getSessionId()).toBeUndefined();
+  });
+
+  it("keeps an oversize session in memory and drops the cookie", () => {
+    history.replaceState(null, "", `/?utm_source=google&utm_term=${"k".repeat(3000)}`);
+    session.ensureSession("");
+    const id = session.getSessionId();
+    expect(id).toBeDefined();
+    expect(storedRecord()).toBeNull();
+    session.ensureSession("");
+    expect(session.getSessionId()).toBe(id);
+    expect(session.getSourceFields().source).toBe("google");
+  });
+
+  it("keeps the session in memory when cookies are refused", async () => {
+    jar.restore();
+    jar = installCookieJar({ refuseAll: true });
+    session = await load();
+    history.replaceState(null, "", "/?utm_source=google");
+    session.ensureSession("");
+    const id = session.getSessionId();
+    session.ensureSession("");
+    expect(session.getSessionId()).toBe(id);
+    expect(session.getSourceFields()).toEqual({ source: "google" });
+  });
+
+  it("captures palitra= at once and strips it only after the delay, for a new session", () => {
     vi.useFakeTimers();
     const linker = "v1||yd||cpc||c-1||g-1||a-1";
     const landing = `/page?palitra=${encodeURIComponent(linker)}&keep=1`;
     history.replaceState(null, "", landing);
-    ensureSession("");
+    session.ensureSession("");
     expect(location.pathname + location.search).toBe(landing);
     vi.advanceTimersByTime(PALITRA_STRIP_DELAY_MS);
-    vi.useRealTimers();
     expect(location.pathname + location.search).toBe("/page?keep=1");
-    expect(getSourceFields()).toEqual({
+    expect(session.getSourceFields()).toEqual({
       source: "yd",
       medium: "cpc",
       campaign_id: "c-1",
       adgroup_id: "g-1",
       ad_id: "a-1",
     });
-  });
-
-  it("returns empty object from getSourceFields when no session", () => {
-    expect(getSourceFields()).toEqual({});
-  });
-
-  it("rehydrates source fields from sessionStorage across module reloads", async () => {
-    history.replaceState(null, "", "/?utm_source=google&utm_campaign=spring");
-    ensureSession("");
-    // simulate a fresh page load: storage persists, module state resets
-    vi.resetModules();
-    const fresh = await import("../src/session.ts");
-    expect(fresh.getSourceFields()).toEqual({ source: "google", campaign_id: "spring" });
-  });
-
-  it("rejects storage entry without a valid kind tag and rebuilds", () => {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ source: "old", campaign_id: "stale" }));
-    history.replaceState(null, "", "/?utm_source=fresh");
-    ensureSession("");
-    expect(getSourceFields()).toEqual({ source: "fresh" });
-  });
-
-  it("falls back to direct when sessionStorage.setItem throws", async () => {
-    const setItem = sessionStorage.setItem.bind(sessionStorage);
-    sessionStorage.setItem = () => { throw new Error("quota"); };
-    try {
-      history.replaceState(null, "", "/?utm_source=google");
-      ensureSession("");
-      expect(getSourceFields()).toEqual({ source: "google" });
-    } finally {
-      sessionStorage.setItem = setItem;
-    }
   });
 });

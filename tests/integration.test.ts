@@ -8,7 +8,7 @@ describe("integration: snippet -> bundle drain", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    sessionStorage.clear();
+    document.cookie = "_plt_ses=; Max-Age=0; Path=/";
     localStorage.clear();
     history.replaceState(null, "", "/?utm_source=google&utm_campaign=spring");
     fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: { identity_config: [] } }), { status: 200 })));

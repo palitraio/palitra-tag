@@ -8,7 +8,7 @@ describe("createDispatcher", () => {
   let dispatch: (args: unknown[]) => void;
 
   beforeEach(() => {
-    sessionStorage.clear();
+    document.cookie = "_plt_ses=; Max-Age=0; Path=/";
     localStorage.clear();
     history.replaceState(null, "", "/start");
     fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 202 })));
@@ -204,7 +204,7 @@ describe("createDispatcher", () => {
       await vi.advanceTimersByTimeAsync(0);
       // page_view hooks left installed by earlier tests react to the URL change
       // above; start this landing from a clean session and a clean fetch log.
-      sessionStorage.clear();
+      document.cookie = "_plt_ses=; Max-Age=0; Path=/";
       fetchMock.mockClear();
       fetchMock.mockImplementation((url: string) =>
         Promise.resolve(
