@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { setUserId, addLink, collectLinkedIds, UID_KEY, LINKS_KEY } from "../src/identity.ts";
+import {
+  setUserId,
+  getUserId,
+  addLink,
+  collectLinkedIds,
+  UID_KEY,
+  LINKS_KEY,
+} from "../src/identity.ts";
 import type { PixelConfig } from "../src/types.ts";
 
 const emptyConfig: PixelConfig = { identity_config: [] };
@@ -18,10 +25,15 @@ describe("identity", () => {
     expect(collectLinkedIds(emptyConfig)).toEqual([]);
   });
 
-  it("setUserId persists and surfaces as id_type=user_id", () => {
+  it("setUserId persists and is read by getUserId, not sent as a linked id", () => {
     setUserId("U-42");
     expect(localStorage.getItem(UID_KEY)).toBe("U-42");
-    expect(collectLinkedIds(emptyConfig)).toEqual([{ id_type: "user_id", id_value: "U-42" }]);
+    expect(getUserId()).toBe("U-42");
+    expect(collectLinkedIds(emptyConfig)).toEqual([]);
+  });
+
+  it("getUserId is null before identify", () => {
+    expect(getUserId()).toBeNull();
   });
 
   it("addLink stores and surfaces external IDs", () => {
@@ -73,10 +85,16 @@ describe("identity", () => {
     expect(collectLinkedIds(config)).toEqual([{ id_type: "ga_client_id", id_value: "manual-value" }]);
   });
 
-  it("user_id always takes precedence over any conflicting id_type=user_id", () => {
+  it("identify drops a conflicting manual user_id link", () => {
     addLink("user_id", "from-link");
     setUserId("from-identify");
-    expect(collectLinkedIds(emptyConfig)).toEqual([{ id_type: "user_id", id_value: "from-identify" }]);
+    expect(collectLinkedIds(emptyConfig)).toEqual([]);
+    expect(getUserId()).toBe("from-identify");
+  });
+
+  it("a manual user_id link without identify is still sent", () => {
+    addLink("user_id", "from-link");
+    expect(collectLinkedIds(emptyConfig)).toEqual([{ id_type: "user_id", id_value: "from-link" }]);
   });
 
   it("caps total at 32 entries (later entries dropped)", () => {

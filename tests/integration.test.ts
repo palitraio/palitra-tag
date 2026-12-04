@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { createDispatcher } from "../src/core.ts";
 
+function clearSessionCookies(): void {
+  for (const pair of document.cookie.split(";")) {
+    const name = pair.split("=")[0]?.trim() ?? "";
+    if (name.startsWith("_plt_ses_")) document.cookie = `${name}=; Max-Age=0; Path=/`;
+  }
+}
+
 type WindowBag = Record<string, unknown>;
 type Palitra = ((...args: unknown[]) => void) & { q?: unknown[][] };
 
@@ -8,7 +15,7 @@ describe("integration: snippet -> bundle drain", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    sessionStorage.clear();
+    clearSessionCookies();
     localStorage.clear();
     history.replaceState(null, "", "/?utm_source=google&utm_campaign=spring");
     fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: { identity_config: [] } }), { status: 200 })));
@@ -53,7 +60,7 @@ describe("integration: snippet -> bundle drain", () => {
       source: "google",
       campaign_id: "spring",
     });
-    expect(signup.linked_ids).toContainEqual({ id_type: "user_id", id_value: "U-99" });
+    expect(signup.user_id).toBe("U-99");
   });
 
   it("end-to-end: GA _ga cookie flows through value_pattern into linked_ids", async () => {

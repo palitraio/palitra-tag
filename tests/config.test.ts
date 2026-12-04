@@ -104,6 +104,18 @@ describe("fetchConfig", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("wrong shape"), expect.anything());
   });
 
+  it("treats value_pattern: null as no pattern", async () => {
+    const body = envelope([
+      { id_type: "ym_uid", source: "cookie", key: "_ym_uid", value_pattern: null },
+    ]);
+    fetchMock.mockResolvedValueOnce(new Response(body, { status: 200 }));
+    const result = await fetchConfig(ENDPOINT, TOKEN);
+    if (result.kind !== "ready") throw new Error("unreachable");
+    expect(result.config.identity_config).toEqual([
+      { id_type: "ym_uid", source: "cookie", key: "_ym_uid" },
+    ]);
+  });
+
   it("drops malformed entries but keeps valid ones", async () => {
     const body = envelope([
       { id_type: "ga_client_id", source: "cookie", key: "_ga" },

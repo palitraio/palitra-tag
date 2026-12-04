@@ -1,3 +1,4 @@
+import { readCookie } from "./cookies.ts";
 import type { LinkedId, PixelConfig } from "./types.ts";
 import { asIdType, asIdValue, MAX_LINKED_IDS } from "./types.ts";
 
@@ -46,7 +47,7 @@ function writeLinks(links: Record<string, string>): void {
   }
 }
 
-function readUid(): string | null {
+export function getUserId(): string | null {
   try {
     return localStorage.getItem(UID_KEY) ?? memoryUid;
   } catch {
@@ -62,26 +63,9 @@ export function addLink(idType: string, idValue: string): void {
   writeLinks(links);
 }
 
-function readCookie(name: string): string | null {
-  let cookieString: string;
-  try {
-    cookieString = document.cookie;
-  } catch {
-    return null;
-  }
-  for (const cookie of cookieString.split(";")) {
-    const eq = cookie.indexOf("=");
-    if (eq === -1) continue;
-    const key = cookie.slice(0, eq).trim();
-    if (key === name) {
-      return cookie.slice(eq + 1);
-    }
-  }
-  return null;
-}
-
 // Map.set is last-write-wins, so we layer from lowest priority to highest:
-// auto-read → manual link() → identify().
+// auto-read → manual link(). The identify() user id travels as the event's `user_id` field,
+// so a conflicting `user_id` link is dropped once identify() has run.
 export function collectLinkedIds(config: PixelConfig): LinkedId[] {
   const collected = new Map<string, string>();
 
@@ -114,9 +98,8 @@ export function collectLinkedIds(config: PixelConfig): LinkedId[] {
     }
   }
 
-  const userId = readUid();
-  if (userId) {
-    collected.set("user_id", userId);
+  if (getUserId()) {
+    collected.delete("user_id");
   }
 
   const result: LinkedId[] = [];
