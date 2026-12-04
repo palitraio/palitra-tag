@@ -1,3 +1,4 @@
+import { readCookie } from "./cookies.ts";
 import type { LinkedId, PixelConfig } from "./types.ts";
 import { asIdType, asIdValue, MAX_LINKED_IDS } from "./types.ts";
 
@@ -60,24 +61,6 @@ export function addLink(idType: string, idValue: string): void {
   const links = readLinks();
   links[idType] = idValue;
   writeLinks(links);
-}
-
-function readCookie(name: string): string | null {
-  let cookieString: string;
-  try {
-    cookieString = document.cookie;
-  } catch {
-    return null;
-  }
-  for (const cookie of cookieString.split(";")) {
-    const eq = cookie.indexOf("=");
-    if (eq === -1) continue;
-    const key = cookie.slice(0, eq).trim();
-    if (key === name) {
-      return cookie.slice(eq + 1);
-    }
-  }
-  return null;
 }
 
 // Map.set is last-write-wins, so we layer from lowest priority to highest:
