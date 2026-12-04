@@ -9,9 +9,14 @@ let cachedDomain: string | null | undefined;
  * pages of one project on several subdomains share them.
  */
 export function cookieScope(token: string): string {
+  return shortHash(token);
+}
+
+/** FNV-1a, 32 bits, as eight hex characters: short and stable, not a secret. */
+export function shortHash(text: string): string {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < token.length; i++) {
-    hash ^= token.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   return hash.toString(16).padStart(8, "0");

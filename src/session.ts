@@ -1,4 +1,4 @@
-import { readCookie, writeCookie } from "./cookies.ts";
+import { readCookie, shortHash, writeCookie } from "./cookies.ts";
 import { resolveSource } from "./source.ts";
 import { schedulePalitraStrip, withoutPalitraParam } from "./url.ts";
 import { randomId } from "./visitor.ts";
@@ -64,7 +64,7 @@ function isCampaign(src: ResolvedSource): boolean {
 }
 
 function campaignKey(src: ResolvedSource): string {
-  return JSON.stringify(toSourceFields(src));
+  return shortHash(JSON.stringify(toSourceFields(src)));
 }
 
 function entryKeys(arrival: ResolvedSource, referrer: string): string[] {

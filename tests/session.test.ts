@@ -153,6 +153,14 @@ describe("session", () => {
     expect(session.getSessionId(SCOPE)).toBeUndefined();
   });
 
+  it("stores the landing's campaigns as short keys", () => {
+    history.replaceState(null, "", `/?utm_source=google&utm_term=${"k".repeat(500)}`);
+    session.ensureSession("", SCOPE);
+    const entry = (storedRecord() as { entry?: string[] } | null)?.entry ?? [];
+    expect(entry.length).toBeGreaterThan(0);
+    expect(entry.every((key) => /^[0-9a-f]{8}$/.test(key))).toBe(true);
+  });
+
   it("keeps an oversize session in memory and drops the cookie", () => {
     history.replaceState(null, "", `/?utm_source=google&utm_term=${"k".repeat(3000)}`);
     session.ensureSession("", SCOPE);
