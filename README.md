@@ -7,7 +7,8 @@ Client-side script that collects browser events for the Palitra platform. Also k
 - Sends browser events (`page_view`, `purchase`, etc.) to `POST /api/v1/pixel/collect`.
 - Resolves traffic source on the client side before sending. Priority: `palitra` URL parameter → `plt||` prefix in `utm_content` → plain UTM parameters → `document.referrer` → direct.
 - After capturing the `palitra=` parameter, strips it from the address bar via `history.replaceState` — 3 seconds after the page `load` event, so other counters on the page (e.g. Yandex Metrika, call tracking) still read the original landing URL. Event payloads report the page URL without `palitra=`.
-- Source fields are fixed at the session entry point and inherited by every subsequent event in the session.
+- Source fields are fixed at the session entry point and inherited by every subsequent event in the session. A session ends after 30 minutes without events; an arrival from a different campaign (`palitra=`, `plt||` or UTM) starts a new one.
+- Keeps a visitor id and the session in first-party cookies (below) and sends `palitra_id` and `session_id` with every event, plus `user_id` once `identify` has been called.
 - Fetches project configuration from `GET /api/v1/pixel/config` (cookie/localStorage keys from connected analytics connectors).
 - Automatically reads user identifiers from cookies/localStorage and sends them as `linked_ids`.
 - Supports manual identity linking via `palitra('link', idType, idValue)`.
@@ -56,6 +57,21 @@ palitra('event', 'purchase', {
   ]
 });
 ```
+
+## Cookies
+
+The tag writes two first-party cookies on the site's registrable domain (`example.com` for
+`www.example.com`, found by trying the shortest domain the browser accepts), so subdomains of
+one site share them. Both are `Path=/`, `SameSite=Lax`, and `Secure` on https.
+
+| Cookie | Holds | Lifetime |
+| --- | --- | --- |
+| `_plt_id` | random visitor id, sent as `palitra_id` | 1 year, renewed on every event |
+| `_plt_ses` | session id (sent as `session_id`) and the session's traffic source | 30 minutes, renewed on every event |
+
+Safari keeps cookies written by a script for at most 7 days. When cookies are blocked, both
+values live in memory for the page's life. `identify` keeps the user id in `localStorage`
+(`_plt_uid`); `link` keeps its ids there too (`_plt_links`).
 
 ## Authentication
 

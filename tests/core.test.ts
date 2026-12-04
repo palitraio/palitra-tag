@@ -60,6 +60,29 @@ describe("createDispatcher", () => {
     expect(purchase.properties).toBeUndefined();
   });
 
+  it("sends palitra_id, session_id and, after identify, user_id with every event", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: { identity_config: [] } }), { status: 200 }));
+    dispatch(["init", TOKEN]);
+    await new Promise((r) => setTimeout(r, 0));
+    dispatch(["identify", "u-1"]);
+    dispatch(["event", "sign_up", { method: "email" }]);
+    await new Promise((r) => setTimeout(r, 0));
+    const bodies = fetchMock.mock.calls
+      .filter((c) => String(c[0]).endsWith("/collect"))
+      .map((c) => JSON.parse(String(c[1]?.body ?? "null")));
+    const pageView = bodies.find((b) => b?.event === "page_view");
+    const signUp = bodies.find((b) => b?.event === "sign_up");
+    const visitor = document.cookie.match(/(?:^|; )_plt_id=([^;]*)/)?.[1];
+    expect(visitor).toBeTruthy();
+    expect(pageView.palitra_id).toBe(visitor);
+    expect(signUp.palitra_id).toBe(visitor);
+    expect(typeof signUp.session_id).toBe("string");
+    expect(signUp.session_id).toBe(pageView.session_id);
+    expect(pageView.user_id).toBeUndefined();
+    expect(signUp.user_id).toBe("u-1");
+    expect(signUp.linked_ids).toBeUndefined();
+  });
+
   it("lifts GA4 event-level fields and items to top level, keeps custom keys in properties", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: { identity_config: [] } }), { status: 200 }));
     dispatch(["init", TOKEN]);
@@ -104,7 +127,7 @@ describe("createDispatcher", () => {
     expect(purchase.properties).toStrictEqual({ event: "fake", url: "https://evil.example" });
   });
 
-  it("identify attaches user_id linked_id to subsequent events", async () => {
+  it("identify attaches user_id to subsequent events", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: { identity_config: [] } }), { status: 200 }));
     dispatch(["init", TOKEN]);
     await new Promise((r) => setTimeout(r, 0));
@@ -114,7 +137,7 @@ describe("createDispatcher", () => {
     const purchase = fetchMock.mock.calls
       .map((c) => JSON.parse(String(c[1]?.body ?? "null")))
       .find((b) => b?.event === "purchase");
-    expect(purchase.linked_ids).toContainEqual({ id_type: "user_id", id_value: "U-7" });
+    expect(purchase.user_id).toBe("U-7");
   });
 
   it("link adds external IDs to subsequent events", async () => {
@@ -148,7 +171,7 @@ describe("createDispatcher", () => {
     const earlyCall = fetchMock.mock.calls
       .map((c) => JSON.parse(String(c[1]?.body ?? "null")))
       .find((b) => b?.event === "early");
-    expect(earlyCall.linked_ids).toContainEqual({ id_type: "user_id", id_value: "U-9" });
+    expect(earlyCall.user_id).toBe("U-9");
   });
 
   it("event without init is silently dropped", async () => {

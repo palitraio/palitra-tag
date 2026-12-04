@@ -53,7 +53,7 @@ describe("integration: snippet -> bundle drain", () => {
       source: "google",
       campaign_id: "spring",
     });
-    expect(signup.linked_ids).toContainEqual({ id_type: "user_id", id_value: "U-99" });
+    expect(signup.user_id).toBe("U-99");
   });
 
   it("end-to-end: GA _ga cookie flows through value_pattern into linked_ids", async () => {

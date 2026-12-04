@@ -92,6 +92,9 @@ const _assertEventLevelKeysMatch: AssertEventLevelKeysMatch = true;
 
 export interface PixelEvent extends SourceFields, EventLevelFields {
   event: string;
+  palitra_id: string;
+  session_id?: string;
+  user_id?: string;
   url: string;
   referrer?: string;
   linked_ids?: LinkedId[];

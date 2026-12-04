@@ -1,11 +1,11 @@
 import { parseCommand } from "./command.ts";
 import { fetchConfig } from "./config.ts";
 import { splitEventPayload } from "./event-payload.ts";
-import { addLink, collectLinkedIds, setUserId } from "./identity.ts";
+import { addLink, collectLinkedIds, getUserId, setUserId } from "./identity.ts";
 import { createLogger } from "./logger.ts";
 import type { Logger } from "./logger.ts";
 import { installPageViewHooks } from "./pageview.ts";
-import { ensureSession, getSourceFields } from "./session.ts";
+import { ensureSession, getSessionId, getSourceFields } from "./session.ts";
 import { Transport } from "./transport.ts";
 import type {
   Command,
@@ -18,6 +18,7 @@ import type {
 } from "./types.ts";
 import { resolveOptions } from "./types.ts";
 import { withoutPalitraParam } from "./url.ts";
+import { getPalitraId } from "./visitor.ts";
 
 interface State {
   options: ResolvedOptions;
@@ -121,6 +122,8 @@ export function createDispatcher(): (args: unknown[]) => void {
   ): Promise<void> {
     ensureSession(document.referrer);
     const linked = collectLinkedIds(current.config);
+    const sessionId = getSessionId();
+    const userId = getUserId();
     const referrer = document.referrer || undefined;
     const { fields, items, properties } = splitEventPayload(props);
     if (props?.["items"] !== undefined && !Array.isArray(props["items"])) {
@@ -129,6 +132,9 @@ export function createDispatcher(): (args: unknown[]) => void {
     const event: PixelEvent = {
       event: name,
       url: withoutPalitraParam(location.href),
+      palitra_id: getPalitraId(),
+      ...(sessionId !== undefined ? { session_id: sessionId } : {}),
+      ...(userId ? { user_id: userId } : {}),
       ...(referrer !== undefined ? { referrer } : {}),
       ...getSourceFields(),
       ...(linked.length > 0 ? { linked_ids: linked } : {}),

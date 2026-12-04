@@ -47,7 +47,7 @@ function writeLinks(links: Record<string, string>): void {
   }
 }
 
-function readUid(): string | null {
+export function getUserId(): string | null {
   try {
     return localStorage.getItem(UID_KEY) ?? memoryUid;
   } catch {
@@ -64,7 +64,8 @@ export function addLink(idType: string, idValue: string): void {
 }
 
 // Map.set is last-write-wins, so we layer from lowest priority to highest:
-// auto-read → manual link() → identify().
+// auto-read → manual link(). The identify() user id travels as the event's `user_id` field,
+// so a conflicting `user_id` link is dropped once identify() has run.
 export function collectLinkedIds(config: PixelConfig): LinkedId[] {
   const collected = new Map<string, string>();
 
@@ -97,9 +98,8 @@ export function collectLinkedIds(config: PixelConfig): LinkedId[] {
     }
   }
 
-  const userId = readUid();
-  if (userId) {
-    collected.set("user_id", userId);
+  if (getUserId()) {
+    collected.delete("user_id");
   }
 
   const result: LinkedId[] = [];
