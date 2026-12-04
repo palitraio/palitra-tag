@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/palitraio/palitra-tag/compare/v1.4.0...v1.5.0) (2026-12-04)
+
+
+### Features
+
+* send a first-party visitor id and session with every event ([#19](https://github.com/palitraio/palitra-tag/issues/19)) ([e148da1](https://github.com/palitraio/palitra-tag/commit/e148da1ea98862ceffd0ebadeb22e047040d3e34))
+
+
+### Bug Fixes
+
+* defer the Linker strip until third-party counters have read the URL ([#16](https://github.com/palitraio/palitra-tag/issues/16)) ([56955f1](https://github.com/palitraio/palitra-tag/commit/56955f1172e62b9481f0f303ab4f8fc417516f21))
+
 ## [1.4.0](https://github.com/palitraio/palitra-tag/compare/v1.3.0...v1.4.0) (2026-08-22)
 
 
