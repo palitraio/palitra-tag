@@ -1,0 +1,7 @@
+setupAgentStartupPolicy: wait-for-setup
+scripts:
+  setup: |
+    set -euo pipefail
+    ln -sfn "$(dirname "$ORCA_ROOT_PATH")/docs-internal" "$(dirname "$ORCA_WORKTREE_PATH")/docs-internal"
+    ln -sfn "../docs-internal" "docs-internal"
+    pnpm install --frozen-lockfile
