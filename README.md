@@ -41,7 +41,7 @@ repository builds the file and does not deploy it anywhere.
 ```js
 palitra('identify', 'user-id');               // link anonymous sessions to a real user
 palitra('link', 'ga4_client_id', 'value');    // attach external analytics IDs
-palitra('event', 'page_view');                // page_view is also sent automatically
+// init sends page_view automatically.
 
 // GA4-shaped ecommerce event: known fields and items[] are sent as
 // structured top-level data; any other keys ride along in properties.
@@ -84,6 +84,22 @@ The public pixel token is passed via the `X-Palitra-Pixel-Token` header or the `
 
 - Payload ≤ 64 KB.
 - Rate limits: 50 RPS per IP, 1,000 RPS per project.
+
+## Local development
+
+Use Node.js 22 or newer and the pnpm version in [package.json](package.json).
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+`pnpm check` runs type checks, lint, tests and the build. Open the
+[example](http://127.0.0.1:8080/examples/) and click **Track purchase**.
+The [example page](examples/index.html) loads `/dist/palitra.js` and targets a local
+API on port 8000. Replace the placeholder token with a test project's public token
+to verify ingestion. Use `pnpm dev` to rebuild the script as you edit it.
 
 ## License
 
