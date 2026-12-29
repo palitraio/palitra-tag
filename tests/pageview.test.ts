@@ -1,13 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 import { installPageViewHooks } from "../src/pageview.ts";
 
 describe("installPageViewHooks", () => {
-  let onPageView: ReturnType<typeof vi.fn>;
+  let onPageView: Mock<() => void>;
   let uninstall: () => void;
 
   beforeEach(() => {
     history.replaceState(null, "", "/start");
-    onPageView = vi.fn();
+    onPageView = vi.fn<() => void>();
     uninstall = installPageViewHooks(onPageView);
   });
 
