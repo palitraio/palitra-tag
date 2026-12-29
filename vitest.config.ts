@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     globals: true,
+    restoreMocks: true,
     include: ["tests/**/*.test.ts"],
     coverage: {
       provider: "v8",
