@@ -7,7 +7,7 @@ const TOKEN = "ptok_test" as PixelToken;
 const ENDPOINT = "https://api.test/api/v1/pixel";
 
 function event(over: Partial<PixelEvent> = {}): PixelEvent {
-  return { event: "page_view", url: "https://shop.test/", ...over };
+  return { event: "page_view", url: "https://shop.test/", palitra_id: "visitor-1", ...over };
 }
 
 describe("Transport.send", () => {

@@ -72,7 +72,7 @@ function parseEntry(entry: unknown): IdentityConfigEntry | null {
   if (typeof e["id_type"] !== "string" || typeof e["key"] !== "string") return null;
   if (e["source"] !== "cookie" && e["source"] !== "local_storage") return null;
   const base = { id_type: e["id_type"], source: e["source"], key: e["key"] } as const;
-  if (e["value_pattern"] === undefined) return base;
+  if (e["value_pattern"] === undefined || e["value_pattern"] === null) return base;
   if (typeof e["value_pattern"] !== "string") return null;
   const pattern = e["value_pattern"];
   let compiled: RegExp;
